@@ -213,6 +213,7 @@ export class VillageGameEngine {
   private lastLookX = 0;
   private lastLookY = 0;
   private lookSensitivity: number = LOOK_SENS_PRESETS[1];
+  private rotatedLandscape = false;
   private targetDoorId: string | null = null;
   private nearNpcId: string | null = null;
 
@@ -444,10 +445,13 @@ export class VillageGameEngine {
 
   private handlePointerMove = (e: PointerEvent) => {
     if (e.pointerId !== this.activeLookPointerId) return;
-    const dx = e.clientX - this.lastLookX;
-    const dy = e.clientY - this.lastLookY;
+    const screenDx = e.clientX - this.lastLookX;
+    const screenDy = e.clientY - this.lastLookY;
     this.lastLookX = e.clientX;
     this.lastLookY = e.clientY;
+
+    const dx = this.rotatedLandscape ? screenDy : screenDx;
+    const dy = this.rotatedLandscape ? -screenDx : screenDy;
 
     const baseSens = e.pointerType === 'touch' ? 0.0115 : 0.0085;
     const sens = baseSens * this.lookSensitivity;
@@ -468,6 +472,11 @@ export class VillageGameEngine {
 
   public unlockAudio(): void {
     this.audio.unlock();
+  }
+
+  public setRotatedLandscape(rotated: boolean): void {
+    this.rotatedLandscape = rotated;
+    window.setTimeout(() => this.handleResize(), 40);
   }
 
   public setMuted(muted: boolean): void {

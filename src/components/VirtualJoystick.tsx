@@ -3,11 +3,12 @@ import React, { useRef, useState } from 'react';
 interface VirtualJoystickProps {
   onChange: (x: number, y: number) => void;
   disabled?: boolean;
+  rotated?: boolean;
 }
 
 const MAX_RADIUS = 44;
 
-export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onChange, disabled }) => {
+export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onChange, disabled, rotated }) => {
   const baseRef = useRef<HTMLDivElement>(null);
   const pointerIdRef = useRef<number | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
@@ -19,8 +20,10 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onChange, disa
     const rect = el.getBoundingClientRect();
     const cx = rect.left + rect.width * 0.5;
     const cy = rect.top + rect.height * 0.5;
-    let dx = clientX - cx;
-    let dy = clientY - cy;
+    const screenDx = clientX - cx;
+    const screenDy = clientY - cy;
+    let dx = rotated ? screenDy : screenDx;
+    let dy = rotated ? -screenDx : screenDy;
     const dist = Math.hypot(dx, dy);
     if (dist > MAX_RADIUS) {
       dx = (dx / dist) * MAX_RADIUS;

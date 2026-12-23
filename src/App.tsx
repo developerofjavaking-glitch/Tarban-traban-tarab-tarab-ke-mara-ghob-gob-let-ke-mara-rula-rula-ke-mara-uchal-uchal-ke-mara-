@@ -64,12 +64,23 @@ export default function App() {
   const [isPortrait, setIsPortrait] = useState(() =>
     typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false
   );
+  const [forceLandscape, setForceLandscape] = useState(false);
+
+  const isCssRotated = isPortrait && forceLandscape;
+
+  useEffect(() => {
+    engineRef.current?.setRotatedLandscape(isCssRotated);
+  }, [isCssRotated]);
 
   useEffect(() => {
     const checkOrientation = () => {
       const portrait = window.innerHeight > window.innerWidth;
       setIsPortrait(portrait);
-      if (portrait && engineRef.current) {
+      // If device physically rotated into real landscape, disable CSS fallback seamlessly
+      if (!portrait) {
+        setForceLandscape(false);
+      }
+      if (portrait && !forceLandscape && engineRef.current) {
         engineRef.current.input.joyX = 0;
         engineRef.current.input.joyY = 0;
         engineRef.current.input.sprint = false;
@@ -79,11 +90,15 @@ export default function App() {
     checkOrientation();
     window.addEventListener('resize', checkOrientation);
     window.addEventListener('orientationchange', checkOrientation);
+    document.addEventListener('fullscreenchange', checkOrientation);
+    screen.orientation?.addEventListener?.('change', checkOrientation);
     return () => {
       window.removeEventListener('resize', checkOrientation);
       window.removeEventListener('orientationchange', checkOrientation);
+      document.removeEventListener('fullscreenchange', checkOrientation);
+      screen.orientation?.removeEventListener?.('change', checkOrientation);
     };
-  }, []);
+  }, [forceLandscape]);
 
   useEffect(() => {
     const el = mountRef.current;
@@ -98,20 +113,24 @@ export default function App() {
     };
   }, []);
 
-  const lockLandscape = async () => {
+  const lockLandscape = async (enableFallbackOnReject = true) => {
+    let lockedNative = false;
     try {
       const docEl = document.documentElement as HTMLElement & {
         webkitRequestFullscreen?: () => Promise<void>;
+        msRequestFullscreen?: () => Promise<void>;
       };
       if (!document.fullscreenElement) {
         if (docEl.requestFullscreen) {
-          await docEl.requestFullscreen();
+          await docEl.requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions);
         } else if (docEl.webkitRequestFullscreen) {
           await docEl.webkitRequestFullscreen();
+        } else if (docEl.msRequestFullscreen) {
+          await docEl.msRequestFullscreen();
         }
       }
     } catch {
-      // Fullscreen may be blocked by iframe or browser policy
+      // Fullscreen may be blocked by iframe or browser policy (e.g. iOS Safari)
     }
     try {
       const orientation = screen.orientation as ScreenOrientation & {
@@ -119,15 +138,28 @@ export default function App() {
       };
       if (orientation && typeof orientation.lock === 'function') {
         await orientation.lock('landscape');
+        lockedNative = true;
       }
     } catch {
-      // Orientation lock not supported on all devices (e.g. iOS Safari / iframe)
+      // Orientation lock not supported or rejected inside iframe / iOS Safari
+    }
+
+    // Give browser a moment to update viewport dimensions; if still portrait, activate CSS Landscape Mode!
+    if (enableFallbackOnReject) {
+      window.setTimeout(() => {
+        const stillPortrait = window.innerHeight > window.innerWidth;
+        if (stillPortrait || !lockedNative) {
+          if (stillPortrait) {
+            setForceLandscape(true);
+          }
+        }
+      }, 180);
     }
   };
 
   const handleStart = () => {
     engineRef.current?.unlockAudio();
-    void lockLandscape();
+    void lockLandscape(false);
     setStarted(true);
   };
 
@@ -154,7 +186,22 @@ export default function App() {
   const TimeIcon = hud.timeOfDay === 'dusk' ? Moon : hud.timeOfDay === 'golden' ? Sunset : Sun;
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#8abae0]">
+    <div
+      className="overflow-hidden bg-[#8abae0]"
+      style={
+        isCssRotated
+          ? {
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              width: '100dvh',
+              height: '100dvw',
+              transform: 'rotate(90deg) translateY(-100%)',
+              transformOrigin: 'top left',
+            }
+          : { position: 'relative', width: '100%', height: '100%' }
+      }
+    >
       {/* Isolated full-viewport WebGL canvas mount */}
       <div ref={mountRef} className="absolute inset-0 h-full w-full touch-game" />
 
@@ -378,7 +425,7 @@ export default function App() {
 
           {/* Bottom-left Virtual Joystick */}
           <div className="fixed bottom-5 left-4 z-30 sm:bottom-6 sm:left-6">
-            <VirtualJoystick onChange={handleJoystick} />
+            <VirtualJoystick onChange={handleJoystick} rotated={isCssRotated} />
           </div>
 
           {/* Bottom-right Mobile Thumb Controls */}
@@ -482,8 +529,8 @@ export default function App() {
           </div>
         </>
       )}
-      {/* Strict Landscape Mode Overlay (blocks portrait orientation) */}
-      {isPortrait && (
+      {/* Strict Landscape Mode Overlay (blocks portrait orientation until rotated or button tapped) */}
+      {isPortrait && !forceLandscape && (
         <div
           className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-8 text-center text-white"
           style={{
@@ -497,14 +544,14 @@ export default function App() {
             ফোনটি আড়াআড়ি (Landscape) করুন
           </h2>
           <p className="mt-2 max-w-xs text-sm text-amber-100/85">
-            এই গেমটি পোর্ট্রেট মোডে চলে না। খেলতে আপনার ডিভাইসটি ল্যান্ডস্কেপ মোডে ঘোরান।
+            এই গেমটি পোর্ট্রেট মোডে চলে না। ফোন ঘোরান অথবা নিচের বাটনে চাপ দিয়ে ল্যান্ডস্কেপ মোডে খেলুন।
           </p>
           <p className="mt-1 text-xs text-white/65">
-            Please rotate your device to landscape mode to play.
+            Rotate your device, or tap below to switch to landscape mode.
           </p>
           <button
             type="button"
-            onClick={() => void lockLandscape()}
+            onClick={() => void lockLandscape(true)}
             className="mt-7 flex min-h-[48px] items-center gap-2 rounded-xl bg-amber-300 px-6 py-3 text-sm font-semibold text-[#132d22] shadow-lg active:scale-95 cursor-pointer"
           >
             <Maximize2 className="h-4 w-4" />
