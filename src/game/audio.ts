@@ -138,6 +138,58 @@ export class VillageAudio {
     creak.stop(t + 0.38);
   }
 
+  playSplash(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const sampleRate = this.ctx.sampleRate;
+    const dur = 0.42;
+    const len = Math.floor(sampleRate * dur);
+    const buffer = this.ctx.createBuffer(1, len, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.pow(1 - i / len, 1.8);
+      data[i] = (Math.random() * 2 - 1) * env * 0.55;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(750, this.ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(280, this.ctx.currentTime + dur);
+    filter.Q.value = 0.9;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.28;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start();
+  }
+
+  playSwimStroke(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const sampleRate = this.ctx.sampleRate;
+    const dur = 0.22;
+    const len = Math.floor(sampleRate * dur);
+    const buffer = this.ctx.createBuffer(1, len, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.sin((i / len) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env * 0.28;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 620;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.2;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start();
+  }
+
   private playBirdChirp(): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
     const now = this.ctx.currentTime;

@@ -564,8 +564,7 @@ function buildElectricPole(
     lens.position.set(0, h - 0.9, 1.2);
     g.add(lens);
 
-    light = new THREE.PointLight(0xffb85c, 0, 18, 1.5);
-    light.position.set(x, y0 + h - 1.1, z + 1.2);
+    light = undefined;
   }
 
   return { group: g, wirePoints, light };
@@ -825,22 +824,20 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
   const terrainMesh = buildExpandedTerrainMesh(groundTex);
   group.add(terrainMesh);
 
-  // 2. Seamless Animated Water Sheet (covers entire extended beel + east pond!)
+  // 2. Seamless Animated Water Sheet (glossy MeshStandardMaterial for high mobile FPS!)
   const waterGeo = new THREE.PlaneGeometry(WORLD_HALF * 2, WORLD_HALF * 2, 1, 1);
   waterGeo.rotateX(-Math.PI * 0.5);
-  const waterMat = new THREE.MeshPhysicalMaterial({
+  const waterMat = new THREE.MeshStandardMaterial({
     map: waterTexture,
-    color: 0x498ea0,
-    roughness: 0.16,
-    metalness: 0.08,
-    clearcoat: 0.75,
-    clearcoatRoughness: 0.12,
+    color: 0x3b8ea5,
+    roughness: 0.22,
+    metalness: 0.16,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.84,
   });
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
   waterMesh.position.y = WATER_Y;
-  waterMesh.receiveShadow = true;
+  waterMesh.receiveShadow = false;
   waterMesh.name = 'ExpandedBeelWater';
   group.add(waterMesh);
 
@@ -997,10 +994,6 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
     group.add(pole.group);
     colliders.push({ type: 'circle', cx: px, cz: pz, r: 0.25 });
     wireRows.push(pole.wirePoints);
-    if (pole.light) {
-      group.add(pole.light);
-      lampLights.push(pole.light);
-    }
     if (i > 0 && i !== 4) {
       const prev = wireRows[i - 1];
       const curr = wireRows[i];
@@ -1088,7 +1081,7 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
   grassBladeGeo.translate(0, 0.32, 0);
   const grassMat = new THREE.MeshStandardMaterial({ color: 0x5c8f32, roughness: 0.8 });
   const grassPositions: { x: number; y: number; z: number; s: number; col: number }[] = [];
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < 340; i++) {
     const gx = (rand() - 0.5) * 164;
     const gz = (rand() - 0.5) * 164;
     if (Math.abs(gx) < CORE_HALF_W + 0.5 && Math.abs(gz) < CORE_HALF_D + 0.5) continue;
@@ -1255,12 +1248,8 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
       fan.rotation.y += dt * 4.2;
     }
 
-    // Cozy warm interior lighting (brighter at golden hour / dusk)
-    const targetInt = isNightish ? 6.5 : 2.2;
-    interiorBulbMat.emissiveIntensity += ((isNightish ? 2.1 : 0.7) - interiorBulbMat.emissiveIntensity) * Math.min(1, dt * 3);
-    for (const il of builtHouses.interiorLights) {
-      il.intensity += (targetInt - il.intensity) * Math.min(1, dt * 3);
-    }
+    const targetInt = isNightish ? 2.1 : 0.7;
+    interiorBulbMat.emissiveIntensity += (targetInt - interiorBulbMat.emissiveIntensity) * Math.min(1, dt * 3);
   };
 
   const dispose = () => {

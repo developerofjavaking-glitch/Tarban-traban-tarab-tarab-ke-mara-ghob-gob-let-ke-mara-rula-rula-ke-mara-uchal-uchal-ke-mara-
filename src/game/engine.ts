@@ -6,6 +6,8 @@ import {
   createCoreColliders,
   resolveCollisions,
   walkableSurfaceY,
+  terrainHeight,
+  isOnBridge,
   isDeepWater,
   getZoneInfo,
   LANDMARKS,
@@ -31,9 +33,11 @@ export interface HudSnapshot {
   loadProgress: number;
   loadError: string | null;
   isRiding: boolean;
+  isSwimming: boolean;
   nearBike: boolean;
   targetDoor: TargetDoorInfo | null;
   bikeCameraMode: BikeCameraMode;
+  lookSensitivity: number;
   speedKmh: number;
   zoneLabel: string;
   zoneBn: string;
@@ -48,6 +52,8 @@ export interface HudSnapshot {
   totalLandmarks: number;
   distanceKm: number;
 }
+
+const LOOK_SENS_PRESETS = [0.8, 1.2, 1.7] as const;
 
 const TIME_PRESETS: Record<
   TimeOfDay,
@@ -169,6 +175,12 @@ export class VillageGameEngine {
   private pGrounded = true;
   private pSpeed = 0;
   private walkBob = 0;
+  private isSwimming = false;
+  private swimPhase = 0;
+  private swimSoundTimer = 0;
+  private swimBobOffset = 0;
+  private swimVelX = 0;
+  private swimVelZ = 0;
 
   // Bicycle state — parked right beside the dirt road facing east toward the arched bridge!
   private bikeX = -1.6;
@@ -198,6 +210,7 @@ export class VillageGameEngine {
   private activeLookPointerId: number | null = null;
   private lastLookX = 0;
   private lastLookY = 0;
+  private lookSensitivity: number = LOOK_SENS_PRESETS[1];
   private targetDoorId: string | null = null;
 
   constructor(container: HTMLElement, onHudUpdate: (snap: HudSnapshot) => void) {
@@ -226,9 +239,9 @@ export class VillageGameEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     container.appendChild(this.renderer.domElement);
 
@@ -257,16 +270,16 @@ export class VillageGameEngine {
     this.sunLight = new THREE.DirectionalLight(TIME_PRESETS.morning.sunColor, TIME_PRESETS.morning.sunIntensity);
     this.sunLight.position.set(...TIME_PRESETS.morning.sunPos);
     this.sunLight.castShadow = !this.isSoftwareGl;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
-    const sd = 48;
+    this.sunLight.shadow.mapSize.set(1024, 1024);
+    const sd = 28;
     this.sunLight.shadow.camera.left = -sd;
     this.sunLight.shadow.camera.right = sd;
     this.sunLight.shadow.camera.top = sd;
     this.sunLight.shadow.camera.bottom = -sd;
     this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 160;
-    this.sunLight.shadow.bias = -0.0006;
-    this.sunLight.shadow.normalBias = 0.03;
+    this.sunLight.shadow.camera.far = 110;
+    this.sunLight.shadow.bias = -0.0008;
+    this.sunLight.shadow.normalBias = 0.035;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -384,8 +397,8 @@ export class VillageGameEngine {
   };
 
   private handleResize = () => {
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
+    const w = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const h = Math.max(1, this.container.clientHeight || window.innerHeight);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
@@ -403,9 +416,13 @@ export class VillageGameEngine {
       this.ringBell();
     } else if (e.code === 'KeyV') {
       this.toggleBikeCamera();
-    } else if (e.code === 'Space' && !this.isRiding && this.pGrounded) {
-      this.pvy = 4.6;
-      this.pGrounded = false;
+    } else if (e.code === 'Space' && !this.isRiding) {
+      if (this.isSwimming) {
+        this.swimBobOffset = Math.min(0.22, this.swimBobOffset + 0.14);
+      } else if (this.pGrounded) {
+        this.pvy = 4.6;
+        this.pGrounded = false;
+      }
     }
   };
 
@@ -429,7 +446,8 @@ export class VillageGameEngine {
     this.lastLookX = e.clientX;
     this.lastLookY = e.clientY;
 
-    const sens = 0.0046;
+    const baseSens = e.pointerType === 'touch' ? 0.0115 : 0.0085;
+    const sens = baseSens * this.lookSensitivity;
     if (this.isRiding) {
       this.rideLookYawOffset = clamp(this.rideLookYawOffset - dx * sens, -1.65, 1.65);
       this.rideLookPitch = clamp(this.rideLookPitch - dy * sens, -0.75, 0.72);
@@ -486,6 +504,13 @@ export class VillageGameEngine {
     this.emitHud();
   }
 
+  public cycleLookSensitivity(): void {
+    const idx = LOOK_SENS_PRESETS.indexOf(this.lookSensitivity as (typeof LOOK_SENS_PRESETS)[number]);
+    const nextIdx = (idx + 1) % LOOK_SENS_PRESETS.length;
+    this.lookSensitivity = LOOK_SENS_PRESETS[nextIdx];
+    this.emitHud();
+  }
+
   public toggleRide(): void {
     this.audio.unlock();
     if (this.isRiding) {
@@ -500,9 +525,12 @@ export class VillageGameEngine {
         this.px = this.bikeX;
         this.pz = this.bikeZ;
       }
-      this.py = walkableSurfaceY(this.px, this.pz);
+      this.py = walkableSurfaceY(this.px, this.pz, this.expansion.floorZones);
       this.pYaw = this.bikeYaw;
       this.pPitch = -0.05;
+      this.isSwimming = false;
+      this.swimVelX = 0;
+      this.swimVelZ = 0;
       this.bikeSpeed *= 0.2;
       this.emitHud();
       return;
@@ -511,6 +539,9 @@ export class VillageGameEngine {
     const dist = Math.hypot(this.px - this.bikeX, this.pz - this.bikeZ);
     if (dist < 4.5) {
       this.isRiding = true;
+      this.isSwimming = false;
+      this.swimVelX = 0;
+      this.swimVelZ = 0;
       this.rideLookYawOffset = 0;
       this.rideLookPitch = this.bikeCameraMode === 'first' ? -0.14 : -0.18;
       this.ringBell();
@@ -529,11 +560,17 @@ export class VillageGameEngine {
 
   public summonOrReset(): void {
     this.isRiding = false;
+    this.isSwimming = false;
+    this.swimVelX = 0;
+    this.swimVelZ = 0;
+    this.swimBobOffset = 0;
     this.px = -4.2;
     this.pz = 1.0;
-    this.py = walkableSurfaceY(this.px, this.pz);
+    this.py = walkableSurfaceY(this.px, this.pz, this.expansion.floorZones);
     this.pYaw = -Math.PI * 0.42;
     this.pPitch = -0.04;
+    this.pGrounded = true;
+    this.pvy = 0;
     this.bikeX = -1.6;
     this.bikeZ = 1.1;
     this.bikeYaw = -Math.PI * 0.5;
@@ -604,17 +641,43 @@ export class VillageGameEngine {
       this.bikeX -= Math.sin(this.bikeYaw) * stepDist;
       this.bikeZ -= Math.cos(this.bikeYaw) * stepDist;
 
-      // Collide & prevent riding into deep beel/pond water
+      // Collide; if ridden into deep water, park bike on bank & auto-dismount into swimming mode!
       const tmp = { x: this.bikeX, z: this.bikeZ };
       resolveCollisions(tmp, 0.62, this.colliders);
       if (isDeepWater(tmp.x, tmp.z)) {
         this.bikeX = prevX;
         this.bikeZ = prevZ;
-        this.bikeSpeed *= 0.25;
-      } else {
-        this.bikeX = tmp.x;
-        this.bikeZ = tmp.z;
+        this.bikeSpeed = 0;
+        this.isRiding = false;
+        this.isSwimming = true;
+        this.pGrounded = false;
+        this.pvy = 0;
+        this.px = tmp.x;
+        this.pz = tmp.z;
+        this.py = WATER_Y - 0.92;
+        this.pYaw = this.bikeYaw;
+        this.pPitch = -0.06;
+        this.swimVelX = 0;
+        this.swimVelZ = 0;
+        this.swimBobOffset = 0;
+        this.swimSoundTimer = 0.35;
+        this.audio.playSplash();
+        this.bicycle.root.position.set(this.bikeX, walkableSurfaceY(this.bikeX, this.bikeZ), this.bikeZ);
+        this.bicycle.root.rotation.set(0, this.bikeYaw, 0, 'YXZ');
+        this.bicycle.setRideState(
+          this.wheelSpin,
+          this.bikeSteer * 0.5,
+          this.pedalAngle,
+          0,
+          false,
+          this.bellPulse,
+          lampsOn
+        );
+        this.emitHud();
+        return;
       }
+      this.bikeX = tmp.x;
+      this.bikeZ = tmp.z;
 
       const moved = Math.hypot(this.bikeX - prevX, this.bikeZ - prevZ);
       this.totalDistance += moved;
@@ -696,51 +759,125 @@ export class VillageGameEngine {
         this.camera.updateProjectionMatrix();
       }
     } else {
-      // Walking mode
-      const walkSpeed = eff.sprint ? 6.6 : 4.2;
+      // Walking / Swimming mode
       _fwd.set(-Math.sin(this.pYaw), 0, -Math.cos(this.pYaw));
       _right.set(Math.cos(this.pYaw), 0, -Math.sin(this.pYaw));
 
       const prevX = this.px;
       const prevZ = this.pz;
-      const vx = (_fwd.x * eff.moveY + _right.x * eff.moveX) * walkSpeed;
-      const vz = (_fwd.z * eff.moveY + _right.z * eff.moveX) * walkSpeed;
 
-      const tmp = { x: this.px + vx * dt, z: this.pz + vz * dt };
-      resolveCollisions(tmp, 0.45, this.colliders);
-      if (!isDeepWater(tmp.x, tmp.z)) {
+      if (this.isSwimming) {
+        const swimSpeed = eff.sprint ? 4.4 : 2.9;
+        const targetVx = (_fwd.x * eff.moveY + _right.x * eff.moveX) * swimSpeed;
+        const targetVz = (_fwd.z * eff.moveY + _right.z * eff.moveX) * swimSpeed;
+        this.swimVelX = THREE.MathUtils.damp(this.swimVelX, targetVx, 4.8, dt);
+        this.swimVelZ = THREE.MathUtils.damp(this.swimVelZ, targetVz, 4.8, dt);
+
+        const tmp = { x: this.px + this.swimVelX * dt, z: this.pz + this.swimVelZ * dt };
+        resolveCollisions(tmp, 0.45, this.colliders);
         this.px = tmp.x;
         this.pz = tmp.z;
-      }
 
-      const moved = Math.hypot(this.px - prevX, this.pz - prevZ);
-      this.pSpeed = moved / Math.max(dt, 0.001);
-      this.totalDistance += moved;
+        const moved = Math.hypot(this.px - prevX, this.pz - prevZ);
+        this.pSpeed = moved / Math.max(dt, 0.001);
+        this.totalDistance += moved;
 
-      // Vertical jump & ground follow (smoothly steps onto house plinth floors!)
-      const groundY = walkableSurfaceY(this.px, this.pz, this.expansion.floorZones);
-      if (this.input.jump && this.pGrounded) {
-        this.pvy = 4.6;
-        this.pGrounded = false;
-        this.input.jump = false;
-      }
-      this.pvy -= 12.8 * dt;
-      this.py += this.pvy * dt;
-      if (this.py <= groundY) {
-        this.py = groundY;
-        this.pvy = 0;
-        this.pGrounded = true;
-      }
+        if (this.input.jump) {
+          this.swimBobOffset = Math.min(0.22, this.swimBobOffset + 0.14);
+          this.input.jump = false;
+        }
+        this.swimBobOffset = THREE.MathUtils.damp(this.swimBobOffset, 0, 3.6, dt);
 
-      // Gentle stride bob
-      if (this.pSpeed > 0.4 && this.pGrounded) {
-        this.walkBob += dt * (eff.sprint ? 12.5 : 8.8);
-      }
-      const bobY = this.pGrounded ? Math.sin(this.walkBob) * 0.045 * Math.min(1, this.pSpeed / 3.5) : 0;
+        const moving = this.pSpeed > 0.35;
+        this.swimPhase += dt * (moving ? (eff.sprint ? 7.2 : 4.8) : 1.9);
+        if (moving) {
+          this.swimSoundTimer -= dt;
+          if (this.swimSoundTimer <= 0) {
+            this.swimSoundTimer = eff.sprint ? 0.55 : 0.85;
+            this.audio.playSwimStroke();
+          }
+        }
 
-      this.camera.position.set(this.px, this.py + 1.62 + bobY, this.pz);
-      this.camera.rotation.order = 'YXZ';
-      this.camera.rotation.set(this.pPitch, this.pYaw, 0);
+        // Exit swimming smoothly when reaching dry bank
+        const th = terrainHeight(this.px, this.pz);
+        if (th >= WATER_Y - 0.10) {
+          this.isSwimming = false;
+          this.swimVelX = 0;
+          this.swimVelZ = 0;
+          this.swimBobOffset = 0;
+          this.py = walkableSurfaceY(this.px, this.pz, this.expansion.floorZones);
+          this.pvy = 0;
+          this.pGrounded = true;
+          this.emitHud();
+          this.camera.position.set(this.px, this.py + 1.62, this.pz);
+          this.camera.rotation.order = 'YXZ';
+          this.camera.rotation.set(this.pPitch, this.pYaw, 0);
+        } else {
+          this.py = WATER_Y - 0.92;
+          this.pGrounded = false;
+          const eyeY = WATER_Y + 0.56 + this.swimBobOffset + Math.sin(this.swimPhase) * (moving ? 0.06 : 0.025);
+          const roll = Math.cos(this.swimPhase) * (moving ? 0.032 : 0.008);
+          this.camera.position.set(this.px, eyeY, this.pz);
+          this.camera.rotation.order = 'YXZ';
+          this.camera.rotation.set(this.pPitch, this.pYaw, roll);
+        }
+      } else {
+        const walkSpeed = eff.sprint ? 6.6 : 4.2;
+        const vx = (_fwd.x * eff.moveY + _right.x * eff.moveX) * walkSpeed;
+        const vz = (_fwd.z * eff.moveY + _right.z * eff.moveX) * walkSpeed;
+
+        const tmp = { x: this.px + vx * dt, z: this.pz + vz * dt };
+        resolveCollisions(tmp, 0.45, this.colliders);
+        this.px = tmp.x;
+        this.pz = tmp.z;
+
+        const moved = Math.hypot(this.px - prevX, this.pz - prevZ);
+        this.pSpeed = moved / Math.max(dt, 0.001);
+        this.totalDistance += moved;
+
+        // Auto-enter swimming mode when walking into beel, river, or pond
+        const th = terrainHeight(this.px, this.pz);
+        if (!isOnBridge(this.px, this.pz) && th < WATER_Y - 0.18) {
+          this.isSwimming = true;
+          this.pGrounded = false;
+          this.pvy = 0;
+          this.swimVelX = vx * 0.5;
+          this.swimVelZ = vz * 0.5;
+          this.swimBobOffset = 0;
+          this.swimSoundTimer = 0.35;
+          this.py = WATER_Y - 0.92;
+          this.audio.playSplash();
+          this.emitHud();
+          this.camera.position.set(this.px, WATER_Y + 0.56, this.pz);
+          this.camera.rotation.order = 'YXZ';
+          this.camera.rotation.set(this.pPitch, this.pYaw, 0);
+        } else {
+          // Vertical jump & ground follow (smoothly steps onto house plinth floors!)
+          const groundY = walkableSurfaceY(this.px, this.pz, this.expansion.floorZones);
+          if (this.input.jump && this.pGrounded) {
+            this.pvy = 4.6;
+            this.pGrounded = false;
+            this.input.jump = false;
+          }
+          this.pvy -= 12.8 * dt;
+          this.py += this.pvy * dt;
+          if (this.py <= groundY) {
+            this.py = groundY;
+            this.pvy = 0;
+            this.pGrounded = true;
+          }
+
+          // Gentle stride bob
+          if (this.pSpeed > 0.4 && this.pGrounded) {
+            this.walkBob += dt * (eff.sprint ? 12.5 : 8.8);
+          }
+          const bobY = this.pGrounded ? Math.sin(this.walkBob) * 0.045 * Math.min(1, this.pSpeed / 3.5) : 0;
+
+          this.camera.position.set(this.px, this.py + 1.62 + bobY, this.pz);
+          this.camera.rotation.order = 'YXZ';
+          this.camera.rotation.set(this.pPitch, this.pYaw, 0);
+        }
+      }
 
       if (Math.abs(this.camera.fov - 65) > 0.05) {
         this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 65, 6, dt);
@@ -779,7 +916,7 @@ export class VillageGameEngine {
 
     // Update animated expansion (water ripples, drifting clouds, bobbing boats, evening lamps, doors & fans)
     this.expansion.update(this.elapsed, dt, lampsOn);
-    this.audio.update(dt, this.pSpeed, this.isRiding, this.pGrounded);
+    this.audio.update(dt, this.pSpeed, this.isRiding, this.pGrounded && !this.isSwimming);
 
     // Detect if player is facing a house door (within 4.0m & looking toward it)
     let bestDoorId: string | null = null;
@@ -813,8 +950,8 @@ export class VillageGameEngine {
       this.emitHud();
     }
 
-    // Keep safety check if player ever somehow falls below water
-    if (this.py < WATER_Y - 0.8) {
+    // Keep safety check if player ever somehow falls below water on land
+    if (!this.isSwimming && this.py < WATER_Y - 0.8) {
       this.py = walkableSurfaceY(this.px, this.pz, this.expansion.floorZones);
     }
   }
@@ -830,6 +967,7 @@ export class VillageGameEngine {
       loadProgress: this.loadProgress,
       loadError: this.loadError,
       isRiding: this.isRiding,
+      isSwimming: this.isSwimming,
       nearBike,
       targetDoor: foundDoor
         ? {
@@ -840,6 +978,7 @@ export class VillageGameEngine {
           }
         : null,
       bikeCameraMode: this.bikeCameraMode,
+      lookSensitivity: this.lookSensitivity,
       speedKmh: Math.round(this.pSpeed * 3.6),
       zoneLabel: zInfo.label,
       zoneBn: zInfo.bn,
@@ -887,7 +1026,7 @@ export class VillageGameEngine {
     this.renderer.render(this.scene, this.camera);
 
     this.hudTimer += dt;
-    if (this.hudTimer >= 0.12) {
+    if (this.hudTimer >= 0.22) {
       this.hudTimer = 0;
       this.emitHud();
     }
@@ -905,6 +1044,7 @@ export class VillageGameEngine {
     clearTimeout(this.frameId);
 
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.handleOrientationResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('pointermove', this.handlePointerMove);
@@ -912,6 +1052,7 @@ export class VillageGameEngine {
     window.removeEventListener('pointercancel', this.handlePointerUp);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.resizeObserver?.disconnect();
 
     this.expansion.dispose();
     this.audio.dispose();

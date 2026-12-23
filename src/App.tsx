@@ -15,6 +15,8 @@ import {
   RotateCw,
   Maximize2,
   Hand,
+  Waves,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { VillageGameEngine, type HudSnapshot, type TimeOfDay } from './game/engine';
 import { VirtualJoystick } from './components/VirtualJoystick';
@@ -25,9 +27,11 @@ const INITIAL_HUD: HudSnapshot = {
   loadProgress: 0,
   loadError: null,
   isRiding: false,
+  isSwimming: false,
   nearBike: false,
   targetDoor: null,
   bikeCameraMode: 'first',
+  lookSensitivity: 1.2,
   speedKmh: 0,
   zoneLabel: 'Homestead',
   zoneBn: 'মূল বাড়ি',
@@ -211,16 +215,36 @@ export default function App() {
       {/* Active Gameplay HUD */}
       {hud.loaded && started && (
         <>
+          {/* Subtle aquatic vignette when swimming in beel, river, or pond */}
+          {hud.isSwimming && (
+            <div
+              className="pointer-events-none fixed inset-0 z-10"
+              style={{
+                background:
+                  'radial-gradient(ellipse at center, rgba(22, 118, 138, 0.0) 42%, rgba(16, 108, 128, 0.38) 100%)',
+                boxShadow: 'inset 0 0 60px rgba(34, 175, 200, 0.25)',
+              }}
+            />
+          )}
+
           {/* Top-left clean unboxed location & telemetry */}
           <div
             className="pointer-events-none fixed left-3 top-3 z-20 rounded-xl px-3.5 py-2 text-white sm:left-4 sm:top-4"
-            style={{ backgroundColor: 'rgba(18, 28, 22, 0.52)' }}
+            style={{ backgroundColor: hud.isSwimming ? 'rgba(12, 58, 72, 0.62)' : 'rgba(18, 28, 22, 0.52)' }}
           >
             <div className="flex items-baseline gap-2">
               <span className="text-sm font-semibold tracking-tight">{hud.zoneLabel}</span>
               <span aria-hidden="true" className="text-white/45">·</span>
               <span className="font-bengali text-sm text-amber-100/95">{hud.zoneBn}</span>
             </div>
+            {hud.isSwimming && (
+              <div className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-cyan-200">
+                <Waves className="h-3.5 w-3.5" />
+                <span className="font-bengali">সাঁতার কাটছেন</span>
+                <span aria-hidden="true" className="text-cyan-200/60">·</span>
+                <span>Swimming</span>
+              </div>
+            )}
             <div className="mt-0.5 flex items-center gap-2 text-xs text-white/80 tabular-nums">
               <span>{hud.speedKmh} km/h</span>
               <span aria-hidden="true" className="text-white/40">·</span>
@@ -233,6 +257,18 @@ export default function App() {
           {/* Top-right compact action controls & collapsible MiniMap */}
           <div className="fixed right-3 top-3 z-20 flex flex-col items-end gap-2 sm:right-4 sm:top-4">
             <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => engineRef.current?.cycleLookSensitivity()}
+                title={`Look sensitivity: ${hud.lookSensitivity}x`}
+                aria-label={`Look sensitivity ${hud.lookSensitivity}x`}
+                className="flex h-10 items-center gap-1 rounded-lg border border-white/25 px-2.5 text-xs font-medium text-white tabular-nums transition-colors hover:bg-black/60 active:scale-95 cursor-pointer"
+                style={{ backgroundColor: 'rgba(18, 28, 22, 0.54)' }}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 text-amber-200" />
+                <span>{hud.lookSensitivity}x</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => engineRef.current?.cycleTimeOfDay()}
@@ -383,13 +419,17 @@ export default function App() {
                 }}
                 onPointerCancel={() => setSprint(false)}
                 onPointerLeave={() => setSprint(false)}
-                aria-label={hud.isRiding ? 'Pedal faster' : 'Sprint'}
+                aria-label={hud.isRiding ? 'Pedal faster' : hud.isSwimming ? 'Swim faster' : 'Sprint'}
                 className="touch-game flex h-14 w-14 flex-col items-center justify-center rounded-full border border-white/45 text-white shadow-lg active:scale-90 cursor-pointer"
-                style={{ backgroundColor: 'rgba(24, 96, 71, 0.72)' }}
+                style={{ backgroundColor: hud.isSwimming ? 'rgba(18, 108, 128, 0.78)' : 'rgba(24, 96, 71, 0.72)' }}
               >
-                <Gauge className="h-5 w-5 text-amber-100" />
+                {hud.isSwimming ? (
+                  <Waves className="h-5 w-5 text-cyan-100" />
+                ) : (
+                  <Gauge className="h-5 w-5 text-amber-100" />
+                )}
                 <span className="text-[10px] font-medium leading-none mt-0.5">
-                  {hud.isRiding ? 'Fast' : 'Run'}
+                  {hud.isRiding ? 'Fast' : hud.isSwimming ? 'Swim' : 'Run'}
                 </span>
               </button>
 

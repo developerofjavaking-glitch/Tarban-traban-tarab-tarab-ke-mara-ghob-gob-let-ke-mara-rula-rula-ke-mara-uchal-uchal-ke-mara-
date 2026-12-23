@@ -635,16 +635,10 @@ export function buildEnterableHouses(mats: HouseSharedMaterials): BuiltHousesRes
     const fan = addCeilingFan(g, fy + wh - 0.34, mats);
     fans.push(fan);
 
-    // Warm interior ceiling bulb + gentle cozy PointLight
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mats.bulbMat);
+    // Warm interior ceiling bulb (engine positions a single fast pooled PointLight in the active house for high FPS!)
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), mats.bulbMat);
     bulb.position.set(0, fy + wh - 0.16, 0.5);
     g.add(bulb);
-
-    const lightPos = toWorld(0, fy + 2.1, 0.1);
-    const pLight = new THREE.PointLight(0xffdfb0, 2.5, 9, 1.5);
-    pLight.position.set(lightPos.x, lightPos.y, lightPos.z);
-    group.add(pLight);
-    interiorLights.push(pLight);
 
     group.add(g);
     markers.push({ id: spec.id, label: spec.labelEn, bn: spec.labelBn, x: spec.x, z: spec.z });
