@@ -8,6 +8,7 @@ import {
   beelChannelCenterX,
   roadCenterZ,
 } from '../game/terrain';
+import { HOUSE_SPECS } from '../game/houses';
 
 interface MiniMapProps {
   playerX: number;
@@ -104,10 +105,28 @@ export const MiniMap: React.FC<MiniMapProps> = ({
           return <line key={i} x1={x0} y1={y0} x2={x1} y2={y0} stroke="#f5f0e4" strokeWidth="3.5" />;
         })}
 
+        {/* Enterable house markers */}
+        {HOUSE_SPECS.map((h) => {
+          const [hx, hy] = toSvg(h.x, h.z);
+          return (
+            <rect
+              key={h.id}
+              x={hx - 3.2}
+              y={hy - 2.6}
+              width={6.4}
+              height={5.2}
+              rx={0.8}
+              fill={h.style.startsWith('mud') ? '#c99c62' : '#7ea8bf'}
+              stroke="#1c241d"
+              strokeWidth="0.7"
+            />
+          );
+        })}
+
         {/* Landmarks dots */}
         {LANDMARKS.map((lm) => {
           const [lx, ly] = toSvg(lm.x, lm.z);
-          return <circle key={lm.id} cx={lx} cy={ly} r={2.2} fill="rgba(255,244,210,0.85)" />;
+          return <circle key={lm.id} cx={lx} cy={ly} r={2.0} fill="rgba(255,244,210,0.85)" />;
         })}
 
         {/* Parked Bicycle marker */}

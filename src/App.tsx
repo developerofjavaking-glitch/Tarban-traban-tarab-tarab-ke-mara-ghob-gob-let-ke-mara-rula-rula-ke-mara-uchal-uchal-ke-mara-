@@ -14,6 +14,7 @@ import {
   Gauge,
   RotateCw,
   Maximize2,
+  Hand,
 } from 'lucide-react';
 import { VillageGameEngine, type HudSnapshot, type TimeOfDay } from './game/engine';
 import { VirtualJoystick } from './components/VirtualJoystick';
@@ -25,6 +26,7 @@ const INITIAL_HUD: HudSnapshot = {
   loadError: null,
   isRiding: false,
   nearBike: false,
+  targetDoor: null,
   bikeCameraMode: 'first',
   speedKmh: 0,
   zoneLabel: 'Homestead',
@@ -288,8 +290,26 @@ export default function App() {
             )}
           </div>
 
+          {/* Hand-shaped Door Interact Button (appears whenever facing a house door!) */}
+          {hud.targetDoor && !hud.isRiding && (
+            <div className="fixed left-1/2 top-1/2 z-30 -translate-x-1/2 translate-y-6">
+              <button
+                type="button"
+                onClick={() => engineRef.current?.toggleTargetDoor()}
+                aria-label={hud.targetDoor.isOpen ? 'Close door' : 'Open door'}
+                className="touch-game flex flex-col items-center gap-1 rounded-2xl border-2 border-amber-200/85 px-4 py-2.5 text-white shadow-2xl transition-transform active:scale-90 cursor-pointer"
+                style={{ backgroundColor: 'rgba(20, 62, 46, 0.9)' }}
+              >
+                <Hand className="h-7 w-7 text-amber-200" />
+                <span className="font-bengali text-xs font-semibold leading-none whitespace-nowrap">
+                  {hud.targetDoor.isOpen ? 'দরজা বন্ধ করুন' : 'দরজা খুলুন'}
+                </span>
+              </button>
+            </div>
+          )}
+
           {/* Contextual Ride Bicycle Prompt centered near bottom when approaching parked bike */}
-          {hud.nearBike && !hud.isRiding && (
+          {hud.nearBike && !hud.isRiding && !hud.targetDoor && (
             <div className="fixed bottom-8 left-1/2 z-30 -translate-x-1/2">
               <button
                 type="button"

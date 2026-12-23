@@ -24,6 +24,12 @@ import {
   createMudWallTexture,
   createBrickTexture,
 } from './textures';
+import {
+  buildEnterableHouses,
+  HOUSE_SPECS,
+  type FloorZone,
+  type InteractiveDoor,
+} from './houses';
 
 export interface ExpansionHandle {
   group: THREE.Group;
@@ -33,6 +39,9 @@ export interface ExpansionHandle {
   clouds: { mesh: THREE.Group; speed: number; baseX: number }[];
   lampLights: THREE.PointLight[];
   lampBulbs: THREE.MeshStandardMaterial[];
+  doors: InteractiveDoor[];
+  floorZones: FloorZone[];
+  houseMarkers: { id: string; label: string; bn: string; x: number; z: number }[];
   colliders: Collider[];
   update: (time: number, dt: number, isNightish: boolean) => void;
   dispose: () => void;
@@ -855,12 +864,57 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
     })
   );
 
-  // 4. East Para Homestead (পূর্ব পাড়া)
-  group.add(buildMudHouse(47.5, -16.5, -0.18, mudMat, thatchMat, woodMat, darkWoodMat));
-  colliders.push({ type: 'box', cx: 47.5, cz: -16.5, hx: 3.5, hz: 2.3 });
+  // 4. Enterable Furnished Village Houses (7 houses with interactive hinged doors!)
+  const tinMintMat = new THREE.MeshStandardMaterial({ color: 0x6f9e8e, roughness: 0.5, metalness: 0.3 });
+  const blanketRedMat = new THREE.MeshStandardMaterial({ color: 0xa63a35, roughness: 0.9 });
+  const blanketBlueMat = new THREE.MeshStandardMaterial({ color: 0x2e5e8a, roughness: 0.9 });
+  const blanketGoldMat = new THREE.MeshStandardMaterial({ color: 0xc29238, roughness: 0.9 });
+  const pillowWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.88 });
+  const mattressMat = new THREE.MeshStandardMaterial({ color: 0xdccbb2, roughness: 0.92 });
+  const almirahTealMat = new THREE.MeshStandardMaterial({ color: 0x2b6d6c, roughness: 0.42, metalness: 0.45 });
+  const almirahBrownMat = new THREE.MeshStandardMaterial({ color: 0x6e472c, roughness: 0.72, metalness: 0.1 });
+  const patiMat = new THREE.MeshStandardMaterial({ color: 0xc4a46a, roughness: 0.94 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a644, roughness: 0.25, metalness: 0.85 });
+  const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xf2f0eb, roughness: 0.35 });
+  const interiorBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffc068, emissiveIntensity: 0.9, roughness: 0.25 });
+  const towelOrangeMat = new THREE.MeshStandardMaterial({ color: 0xc95b2b, roughness: 0.9 });
+  const towelGreenMat = new THREE.MeshStandardMaterial({ color: 0x3b7a52, roughness: 0.9 });
+  const screenDarkMat = new THREE.MeshStandardMaterial({ color: 0x16222a, roughness: 0.22, metalness: 0.35 });
 
-  group.add(buildTinHouse(56.2, -10.5, -Math.PI * 0.55, tinBlueMat, tinSilverMat, concreteMat, woodMat, darkWoodMat));
-  colliders.push({ type: 'box', cx: 56.2, cz: -10.5, hx: 2.2, hz: 3.1 });
+  const builtHouses = buildEnterableHouses({
+    mud: mudMat,
+    thatch: thatchMat,
+    tinSilver: tinSilverMat,
+    tinRust: tinRustMat,
+    tinBlue: tinBlueMat,
+    tinGreen: tinGreenMat,
+    tinMint: tinMintMat,
+    concrete: concreteMat,
+    wood: woodMat,
+    darkWood: darkWoodMat,
+    bamboo: bambooMat,
+    steel: steelMat,
+    brick: brickMat,
+    blanketRed: blanketRedMat,
+    blanketBlue: blanketBlueMat,
+    blanketGold: blanketGoldMat,
+    pillowWhite: pillowWhiteMat,
+    mattressMat,
+    almirahTeal: almirahTealMat,
+    almirahBrown: almirahBrownMat,
+    patiMat,
+    brassMat,
+    ceramicMat,
+    bulbMat: interiorBulbMat,
+    towelOrange: towelOrangeMat,
+    towelGreen: towelGreenMat,
+    screenDark: screenDarkMat,
+  });
+  group.add(builtHouses.group);
+  colliders.push(...builtHouses.colliders);
+
+  const isNearHouse = (tx: number, tz: number, pad = 5.6) =>
+    HOUSE_SPECS.some((hs) => Math.hypot(tx - hs.x, tz - hs.z) < pad);
 
   // East Para haystack (খড়ের গাদা)
   const ehx = 41.2, ehz = -19.5;
@@ -989,7 +1043,7 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
   ];
   for (const [mx, mz, sc] of mangoSpots) {
     if (terrainHeight(mx, mz) < WATER_Y + 0.25) continue;
-    if (isOnAnyRoad(mx, mz)) continue;
+    if (isOnAnyRoad(mx, mz) || isNearHouse(mx, mz, 5.8)) continue;
     group.add(buildMangoTreeProto(mx, mz, sc, trunkMat, rand() > 0.5 ? mangoLeafMat : mangoLeafAltMat, rand));
     colliders.push({ type: 'circle', cx: mx, cz: mz, r: 0.5 });
   }
@@ -1004,7 +1058,7 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
   ];
   for (const [px, pz, ph, lean] of palmSpots) {
     if (terrainHeight(px, pz) < WATER_Y + 0.2) continue;
-    if (isOnAnyRoad(px, pz)) continue;
+    if (isOnAnyRoad(px, pz) || isNearHouse(px, pz, 5.4)) continue;
     group.add(buildCoconutPalm(px, pz, ph, lean, rand() * Math.PI * 2, palmTrunkMat, palmLeafMat));
     colliders.push({ type: 'circle', cx: px, cz: pz, r: 0.35 });
   }
@@ -1015,6 +1069,7 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
   ];
   for (const [bx, bz] of bananaSpots) {
     if (terrainHeight(bx, bz) < WATER_Y + 0.2) continue;
+    if (isNearHouse(bx, bz, 5.2)) continue;
     group.add(buildBananaPlant(bx, bz, 0.95 + rand() * 0.2, bananaLeafMat, rand() * 6));
   }
 
@@ -1023,6 +1078,7 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
   ];
   for (const [bx, bz] of bambooSpots) {
     if (terrainHeight(bx, bz) < WATER_Y + 0.25) continue;
+    if (isNearHouse(bx, bz, 6.2)) continue;
     group.add(buildBambooClump(bx, bz, 8, bambooMat, reedLeafMat, rand));
     colliders.push({ type: 'circle', cx: bx, cz: bz, r: 1.0 });
   }
@@ -1036,7 +1092,7 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
     const gx = (rand() - 0.5) * 164;
     const gz = (rand() - 0.5) * 164;
     if (Math.abs(gx) < CORE_HALF_W + 0.5 && Math.abs(gz) < CORE_HALF_D + 0.5) continue;
-    if (isOnAnyRoad(gx, gz)) continue;
+    if (isOnAnyRoad(gx, gz) || isNearHouse(gx, gz, 4.8)) continue;
     const h = terrainHeight(gx, gz);
     if (h < WATER_Y + 0.08) continue;
     const paddy = isInsidePaddyField(gx, gz);
@@ -1185,6 +1241,26 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
     for (const l of lampLights) {
       l.intensity += (targetLight - l.intensity) * Math.min(1, dt * 3);
     }
+
+    // Smoothly animate interactive house doors & enable/disable doorway collision!
+    for (const d of builtHouses.doors) {
+      const target = d.isOpen ? 1 : 0;
+      d.progress = THREE.MathUtils.damp(d.progress, target, 6.2, dt);
+      d.hinge.rotation.y = d.progress * d.openAngle;
+      d.collider.disabled = d.progress > 0.55;
+    }
+
+    // Gently spin interior ceiling fans
+    for (const fan of builtHouses.fans) {
+      fan.rotation.y += dt * 4.2;
+    }
+
+    // Cozy warm interior lighting (brighter at golden hour / dusk)
+    const targetInt = isNightish ? 6.5 : 2.2;
+    interiorBulbMat.emissiveIntensity += ((isNightish ? 2.1 : 0.7) - interiorBulbMat.emissiveIntensity) * Math.min(1, dt * 3);
+    for (const il of builtHouses.interiorLights) {
+      il.intensity += (targetInt - il.intensity) * Math.min(1, dt * 3);
+    }
   };
 
   const dispose = () => {
@@ -1199,6 +1275,9 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
     clouds,
     lampLights,
     lampBulbs: [lampBulbMat],
+    doors: builtHouses.doors,
+    floorZones: builtHouses.floorZones,
+    houseMarkers: builtHouses.markers,
     colliders,
     update,
     dispose,

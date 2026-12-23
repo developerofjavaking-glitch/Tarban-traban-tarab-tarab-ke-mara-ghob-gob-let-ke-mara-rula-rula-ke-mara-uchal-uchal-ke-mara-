@@ -101,6 +101,43 @@ export class VillageAudio {
     ringOnce(0.14);
   }
 
+  playDoorToggle(opening: boolean): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    // Wooden latch click
+    const click = this.ctx.createOscillator();
+    const clickGain = this.ctx.createGain();
+    click.type = 'triangle';
+    click.frequency.setValueAtTime(opening ? 340 : 210, t);
+    click.frequency.exponentialRampToValueAtTime(opening ? 140 : 90, t + 0.06);
+    clickGain.gain.setValueAtTime(0.18, t);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+    click.connect(clickGain);
+    clickGain.connect(this.masterGain);
+    click.start(t);
+    click.stop(t + 0.08);
+
+    // Subtle wooden hinge creak
+    const creak = this.ctx.createOscillator();
+    const creakGain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 520;
+    filter.Q.value = 3.5;
+    creak.type = 'sawtooth';
+    creak.frequency.setValueAtTime(opening ? 165 : 220, t + 0.04);
+    creak.frequency.linearRampToValueAtTime(opening ? 235 : 150, t + 0.34);
+    creakGain.gain.setValueAtTime(0.0001, t + 0.04);
+    creakGain.gain.linearRampToValueAtTime(0.045, t + 0.12);
+    creakGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+    creak.connect(filter);
+    filter.connect(creakGain);
+    creakGain.connect(this.masterGain);
+    creak.start(t + 0.04);
+    creak.stop(t + 0.38);
+  }
+
   private playBirdChirp(): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
     const now = this.ctx.currentTime;

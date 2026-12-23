@@ -19,12 +19,20 @@ import { VillageAudio } from './audio';
 export type TimeOfDay = 'morning' | 'midday' | 'golden' | 'dusk';
 export type BikeCameraMode = 'first' | 'third';
 
+export interface TargetDoorInfo {
+  id: string;
+  labelEn: string;
+  labelBn: string;
+  isOpen: boolean;
+}
+
 export interface HudSnapshot {
   loaded: boolean;
   loadProgress: number;
   loadError: string | null;
   isRiding: boolean;
   nearBike: boolean;
+  targetDoor: TargetDoorInfo | null;
   bikeCameraMode: BikeCameraMode;
   speedKmh: number;
   zoneLabel: string;
@@ -190,6 +198,7 @@ export class VillageGameEngine {
   private activeLookPointerId: number | null = null;
   private lastLookX = 0;
   private lastLookY = 0;
+  private targetDoorId: string | null = null;
 
   constructor(container: HTMLElement, onHudUpdate: (snap: HudSnapshot) => void) {
     this.container = container;
@@ -385,7 +394,11 @@ export class VillageGameEngine {
   private handleKeyDown = (e: KeyboardEvent) => {
     this.keys.add(e.code);
     if (e.code === 'KeyE' || e.code === 'KeyF') {
-      this.toggleRide();
+      if (this.targetDoorId && !this.isRiding) {
+        this.toggleTargetDoor();
+      } else {
+        this.toggleRide();
+      }
     } else if (e.code === 'KeyB') {
       this.ringBell();
     } else if (e.code === 'KeyV') {
@@ -503,6 +516,15 @@ export class VillageGameEngine {
       this.ringBell();
       this.emitHud();
     }
+  }
+
+  public toggleTargetDoor(): void {
+    if (!this.targetDoorId) return;
+    const door = this.expansion.doors.find((d) => d.id === this.targetDoorId);
+    if (!door) return;
+    door.isOpen = !door.isOpen;
+    this.audio.playDoorToggle(door.isOpen);
+    this.emitHud();
   }
 
   public summonOrReset(): void {
@@ -695,8 +717,8 @@ export class VillageGameEngine {
       this.pSpeed = moved / Math.max(dt, 0.001);
       this.totalDistance += moved;
 
-      // Vertical jump & ground follow
-      const groundY = walkableSurfaceY(this.px, this.pz);
+      // Vertical jump & ground follow (smoothly steps onto house plinth floors!)
+      const groundY = walkableSurfaceY(this.px, this.pz, this.expansion.floorZones);
       if (this.input.jump && this.pGrounded) {
         this.pvy = 4.6;
         this.pGrounded = false;
@@ -755,25 +777,68 @@ export class VillageGameEngine {
       this.sunLight.target.updateMatrixWorld();
     }
 
-    // Update animated expansion (water ripples, drifting clouds, bobbing boats, evening lamps)
+    // Update animated expansion (water ripples, drifting clouds, bobbing boats, evening lamps, doors & fans)
     this.expansion.update(this.elapsed, dt, lampsOn);
     this.audio.update(dt, this.pSpeed, this.isRiding, this.pGrounded);
 
+    // Detect if player is facing a house door (within 4.0m & looking toward it)
+    let bestDoorId: string | null = null;
+    let bestScore = -1;
+    if (!this.isRiding) {
+      this.camera.getWorldDirection(_fwd);
+      for (const d of this.expansion.doors) {
+        const dx = d.worldX - this.camera.position.x;
+        const dy = d.worldY - this.camera.position.y;
+        const dz = d.worldZ - this.camera.position.z;
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist < 4.0 && dist > 0.25) {
+          const dot = (dx * _fwd.x + dy * _fwd.y + dz * _fwd.z) / dist;
+          if (dot > 0.56 && dot > bestScore) {
+            bestScore = dot;
+            bestDoorId = d.id;
+          }
+        }
+        // Subtle warm highlight on targeted door handle
+        const isTarget = d.id === this.targetDoorId;
+        d.handleMat.emissive.setHex(isTarget ? 0xffb84a : 0x000000);
+        d.handleMat.emissiveIntensity = isTarget ? 0.75 : 0;
+      }
+    } else {
+      for (const d of this.expansion.doors) {
+        d.handleMat.emissiveIntensity = 0;
+      }
+    }
+    if (bestDoorId !== this.targetDoorId) {
+      this.targetDoorId = bestDoorId;
+      this.emitHud();
+    }
+
     // Keep safety check if player ever somehow falls below water
     if (this.py < WATER_Y - 0.8) {
-      this.py = walkableSurfaceY(this.px, this.pz);
+      this.py = walkableSurfaceY(this.px, this.pz, this.expansion.floorZones);
     }
   }
 
   private emitHud(): void {
     const zInfo = getZoneInfo(this.px, this.pz);
     const nearBike = !this.isRiding && Math.hypot(this.px - this.bikeX, this.pz - this.bikeZ) < 4.5;
+    const foundDoor = this.targetDoorId
+      ? this.expansion.doors.find((d) => d.id === this.targetDoorId) || null
+      : null;
     this.onHudUpdate({
       loaded: this.loaded,
       loadProgress: this.loadProgress,
       loadError: this.loadError,
       isRiding: this.isRiding,
       nearBike,
+      targetDoor: foundDoor
+        ? {
+            id: foundDoor.id,
+            labelEn: foundDoor.labelEn,
+            labelBn: foundDoor.labelBn,
+            isOpen: foundDoor.isOpen,
+          }
+        : null,
       bikeCameraMode: this.bikeCameraMode,
       speedKmh: Math.round(this.pSpeed * 3.6),
       zoneLabel: zInfo.label,

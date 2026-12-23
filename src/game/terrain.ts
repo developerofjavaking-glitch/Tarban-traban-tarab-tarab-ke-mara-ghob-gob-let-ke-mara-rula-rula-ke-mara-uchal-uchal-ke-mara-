@@ -198,7 +198,11 @@ export function bridgeSurfaceY(x: number, z: number): number | null {
   return null;
 }
 
-export function walkableSurfaceY(x: number, z: number): number {
+export function walkableSurfaceY(
+  x: number,
+  z: number,
+  extraFloors?: { minX: number; maxX: number; minZ: number; maxZ: number; floorY: number }[]
+): number {
   const br = bridgeSurfaceY(x, z);
   const th = terrainHeight(x, z);
   if (br !== null) return Math.max(br, th);
@@ -206,6 +210,28 @@ export function walkableSurfaceY(x: number, z: number): number {
   // Kolpar concrete platform
   if (x >= -3.5 && x <= -0.5 && z >= -5.5 && z <= -2.9) {
     return th + 0.21;
+  }
+
+  // Core GLB Main Tin House plinth (-8.6, -10.8, 8.2x4.4 + veranda)
+  if (x >= -12.9 && x <= -4.3 && z >= -13.1 && z <= -6.9) {
+    return terrainHeight(-8.6, -10.8) + 0.52;
+  }
+  // Core GLB Secondary Tin House plinth (-15.8, -4.6, rotated 90deg -> 3.4x4.8 + veranda)
+  if (x >= -17.6 && x <= -12.9 && z >= -7.1 && z <= -2.1) {
+    return terrainHeight(-15.8, -4.6) + 0.42;
+  }
+  // Core GLB Dedicated Kitchen plinth (-11.2, 4.9)
+  if (x >= -13.5 && x <= -8.9 && z >= 3.2 && z <= 6.6) {
+    return terrainHeight(-11.2, 4.9) + 0.30;
+  }
+
+  if (extraFloors) {
+    for (let i = 0; i < extraFloors.length; i++) {
+      const f = extraFloors[i];
+      if (x >= f.minX && x <= f.maxX && z >= f.minZ && z <= f.maxZ) {
+        return Math.max(th, f.floorY);
+      }
+    }
   }
   return th;
 }
@@ -287,6 +313,7 @@ export interface BoxCollider {
   cz: number;
   hx: number;
   hz: number;
+  disabled?: boolean;
 }
 
 export interface CircleCollider {
@@ -294,6 +321,7 @@ export interface CircleCollider {
   cx: number;
   cz: number;
   r: number;
+  disabled?: boolean;
 }
 
 export type Collider = BoxCollider | CircleCollider;
@@ -386,6 +414,7 @@ export function resolveCollisions(
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < colliders.length; i++) {
       const col = colliders[i];
+      if (col.disabled) continue;
       if (col.type === 'circle') {
         const dx = pos.x - col.cx;
         const dz = pos.z - col.cz;
