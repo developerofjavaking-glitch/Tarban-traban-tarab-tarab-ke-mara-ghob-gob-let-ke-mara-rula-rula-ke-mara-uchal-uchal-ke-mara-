@@ -17,6 +17,7 @@ import {
 import { createVillageExpansion, type ExpansionHandle } from './expansion';
 import { createBicycle, type BicycleRig } from './bicycle';
 import { VillageAudio } from './audio';
+import type { NpcGreetingInfo } from './npcs';
 
 export type TimeOfDay = 'morning' | 'midday' | 'golden' | 'dusk';
 export type BikeCameraMode = 'first' | 'third';
@@ -36,6 +37,7 @@ export interface HudSnapshot {
   isSwimming: boolean;
   nearBike: boolean;
   targetDoor: TargetDoorInfo | null;
+  nearNpc: NpcGreetingInfo | null;
   bikeCameraMode: BikeCameraMode;
   lookSensitivity: number;
   speedKmh: number;
@@ -74,7 +76,7 @@ const TIME_PRESETS: Record<
   morning: {
     sky: 0x9acae8,
     fog: 0xaed4ec,
-    fogDensity: 0.0085,
+    fogDensity: 0.0056,
     sunColor: 0xfff0d0,
     sunIntensity: 2.0,
     sunPos: [55, 42, 30],
@@ -87,7 +89,7 @@ const TIME_PRESETS: Record<
   midday: {
     sky: 0x86bce2,
     fog: 0x9ecae7,
-    fogDensity: 0.0075,
+    fogDensity: 0.0048,
     sunColor: 0xfffbe8,
     sunIntensity: 2.2,
     sunPos: [25, 85, 38],
@@ -100,7 +102,7 @@ const TIME_PRESETS: Record<
   golden: {
     sky: 0xe6ad7a,
     fog: 0xe2b184,
-    fogDensity: 0.0095,
+    fogDensity: 0.0064,
     sunColor: 0xffb36b,
     sunIntensity: 2.35,
     sunPos: [-65, 22, 18],
@@ -113,7 +115,7 @@ const TIME_PRESETS: Record<
   dusk: {
     sky: 0x263452,
     fog: 0x2b3854,
-    fogDensity: 0.0115,
+    fogDensity: 0.0076,
     sunColor: 0x99b3e8,
     sunIntensity: 0.85,
     sunPos: [-45, 36, -30],
@@ -212,6 +214,7 @@ export class VillageGameEngine {
   private lastLookY = 0;
   private lookSensitivity: number = LOOK_SENS_PRESETS[1];
   private targetDoorId: string | null = null;
+  private nearNpcId: string | null = null;
 
   constructor(container: HTMLElement, onHudUpdate: (snap: HudSnapshot) => void) {
     this.container = container;
@@ -257,7 +260,7 @@ export class VillageGameEngine {
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(65, w / h, 0.1, 280);
+    this.camera = new THREE.PerspectiveCamera(65, w / h, 0.1, 420);
 
     // Balanced outdoor daylight rig
     this.hemiLight = new THREE.HemisphereLight(
@@ -914,9 +917,25 @@ export class VillageGameEngine {
       this.sunLight.target.updateMatrixWorld();
     }
 
-    // Update animated expansion (water ripples, drifting clouds, bobbing boats, evening lamps, doors & fans)
-    this.expansion.update(this.elapsed, dt, lampsOn);
+    // Update animated expansion (water ripples, drifting clouds, bobbing boats, evening lamps, doors, fans & NPCs)
+    this.expansion.update(this.elapsed, dt, lampsOn, this.px, this.pz);
     this.audio.update(dt, this.pSpeed, this.isRiding, this.pGrounded && !this.isSwimming);
+
+    // Detect closest nearby villager NPC for warm Bengali greeting readout
+    let closestNpcId: string | null = null;
+    let closestDist = 4.6;
+    for (let i = 0; i < this.expansion.npcs.length; i++) {
+      const n = this.expansion.npcs[i];
+      const d = Math.hypot(n.x - this.px, n.z - this.pz);
+      if (d < closestDist) {
+        closestDist = d;
+        closestNpcId = n.spec.id;
+      }
+    }
+    if (closestNpcId !== this.nearNpcId) {
+      this.nearNpcId = closestNpcId;
+      this.emitHud();
+    }
 
     // Detect if player is facing a house door (within 4.0m & looking toward it)
     let bestDoorId: string | null = null;
@@ -962,6 +981,9 @@ export class VillageGameEngine {
     const foundDoor = this.targetDoorId
       ? this.expansion.doors.find((d) => d.id === this.targetDoorId) || null
       : null;
+    const foundNpc = this.nearNpcId
+      ? this.expansion.npcs.find((n) => n.spec.id === this.nearNpcId) || null
+      : null;
     this.onHudUpdate({
       loaded: this.loaded,
       loadProgress: this.loadProgress,
@@ -975,6 +997,14 @@ export class VillageGameEngine {
             labelEn: foundDoor.labelEn,
             labelBn: foundDoor.labelBn,
             isOpen: foundDoor.isOpen,
+          }
+        : null,
+      nearNpc: foundNpc
+        ? {
+            id: foundNpc.spec.id,
+            nameBn: foundNpc.spec.nameBn,
+            roleBn: foundNpc.spec.roleBn,
+            greetingBn: foundNpc.spec.greetingBn,
           }
         : null,
       bikeCameraMode: this.bikeCameraMode,

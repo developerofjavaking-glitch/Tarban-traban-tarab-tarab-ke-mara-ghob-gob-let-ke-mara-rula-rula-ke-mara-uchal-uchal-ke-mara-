@@ -9,6 +9,7 @@ import {
   roadCenterZ,
 } from '../game/terrain';
 import { HOUSE_SPECS } from '../game/houses';
+import { NPC_SPECS } from '../game/npcs';
 
 interface MiniMapProps {
   playerX: number;
@@ -19,7 +20,7 @@ interface MiniMapProps {
   isRiding: boolean;
 }
 
-const WORLD_SPAN = 90; // -90 .. +90 mapped onto SVG 0..140
+const WORLD_SPAN = 136; // -136 .. +136 mapped onto SVG 0..140
 const SIZE = 140;
 
 function toSvg(x: number, z: number): [number, number] {
@@ -31,18 +32,18 @@ function toSvg(x: number, z: number): [number, number] {
 // Precompute static river & road SVG paths once
 const BEEL_PATH = (() => {
   const pts: string[] = [];
-  for (let z = -88; z <= 88; z += 4) {
+  for (let z = -134; z <= 134; z += 6) {
     const [sx, sy] = toSvg(beelChannelCenterX(z), z);
-    pts.push(`${z === -88 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`);
+    pts.push(`${z === -134 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`);
   }
   return pts.join(' ');
 })();
 
 const MAIN_ROAD_PATH = (() => {
   const pts: string[] = [];
-  for (let x = -80; x <= 80; x += 6) {
+  for (let x = -124; x <= 124; x += 8) {
     const [sx, sy] = toSvg(x, roadCenterZ(x));
-    pts.push(`${x === -80 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`);
+    pts.push(`${x === -124 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`);
   }
   return pts.join(' ');
 })();
@@ -58,10 +59,10 @@ export const MiniMap: React.FC<MiniMapProps> = ({
   const [px, py] = toSvg(playerX, playerZ);
   const [bx, by] = toSvg(bikeX, bikeZ);
   const [pondX, pondY] = toSvg(EAST_POND.cx, EAST_POND.cz);
-  const [w1x, w1y] = toSvg(-36, -38);
-  const [w2x, w2y] = toSvg(-36, 38);
-  const [e1x, e1y] = toSvg(34, -38);
-  const [e2x, e2y] = toSvg(34, 38);
+  const [w1x, w1y] = toSvg(-36, -90);
+  const [w2x, w2y] = toSvg(-36, 90);
+  const [e1x, e1y] = toSvg(34, -90);
+  const [e2x, e2y] = toSvg(34, 90);
 
   // Convert player yaw (0 = -Z up on map, +yaw = counter-clockwise left)
   const headingDeg = (-playerYaw * 180) / Math.PI;
@@ -111,22 +112,34 @@ export const MiniMap: React.FC<MiniMapProps> = ({
           return (
             <rect
               key={h.id}
-              x={hx - 3.2}
-              y={hy - 2.6}
-              width={6.4}
-              height={5.2}
-              rx={0.8}
+              x={hx - 2.6}
+              y={hy - 2.1}
+              width={5.2}
+              height={4.2}
+              rx={0.6}
               fill={h.style.startsWith('mud') ? '#c99c62' : '#7ea8bf'}
               stroke="#1c241d"
-              strokeWidth="0.7"
+              strokeWidth="0.6"
             />
           );
+        })}
+
+        {/* Crop field subtle tint zones */}
+        <rect x={toSvg(-118, -96)[0]} y={toSvg(-118, -96)[1]} width={39} height={42} fill="rgba(234, 198, 48, 0.28)" />
+        <rect x={toSvg(-118, 12)[0]} y={toSvg(-118, 12)[1]} width={39} height={43} fill="rgba(118, 178, 62, 0.24)" />
+        <rect x={toSvg(40, 30)[0]} y={toSvg(40, 30)[1]} width={40} height={35} fill="rgba(118, 178, 62, 0.24)" />
+        <rect x={toSvg(78, -96)[0]} y={toSvg(78, -96)[1]} width={20} height={33} fill="rgba(234, 198, 48, 0.28)" />
+
+        {/* Villager dots */}
+        {NPC_SPECS.map((n) => {
+          const [nx, ny] = toSvg(n.x, n.z);
+          return <circle key={n.id} cx={nx} cy={ny} r={1.3} fill="#fca5a5" opacity="0.88" />;
         })}
 
         {/* Landmarks dots */}
         {LANDMARKS.map((lm) => {
           const [lx, ly] = toSvg(lm.x, lm.z);
-          return <circle key={lm.id} cx={lx} cy={ly} r={2.0} fill="rgba(255,244,210,0.85)" />;
+          return <circle key={lm.id} cx={lx} cy={ly} r={1.7} fill="rgba(255,244,210,0.85)" />;
         })}
 
         {/* Parked Bicycle marker */}

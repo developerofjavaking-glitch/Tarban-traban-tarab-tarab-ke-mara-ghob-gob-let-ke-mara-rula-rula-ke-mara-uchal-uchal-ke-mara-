@@ -97,6 +97,24 @@ export function createExpandedGroundTexture(maxAnisotropy: number): THREE.Canvas
           r = 166 + stripe * 34 + n1 * 12;
           g = 148 + stripe * 24 + n1 * 10;
           b = 52 + stripe * 12;
+        } else if (paddy === 'mustard') {
+          // Bright yellow blooming mustard field (সরিষা ক্ষেত)
+          const cluster = 0.5 + 0.5 * Math.sin(x * 2.6 + z * 2.1 + n2 * 2.4);
+          r = 212 + cluster * 32;
+          g = 182 + cluster * 28;
+          b = 28 + cluster * 18;
+        } else if (paddy === 'vegetable') {
+          // Neat furrowed dark soil ridges with bright green leafy vegetable rows (সবজি ক্ষেত)
+          const ridge = 0.5 + 0.5 * Math.sin(z * 4.5);
+          if (ridge > 0.48) {
+            r = 56 + n2 * 22;
+            g = 118 + n2 * 28;
+            b = 34 + n2 * 12;
+          } else {
+            r = 92 + n2 * 18;
+            g = 72 + n2 * 14;
+            b = 46 + n2 * 10;
+          }
         } else {
           // Flooded mirror paddy
           r = 66 + n2 * 18;
@@ -150,7 +168,7 @@ export function createExpandedGroundTexture(maxAnisotropy: number): THREE.Canvas
             rutDist = ds;
           }
         }
-        if (Math.abs(z) < 40) {
+        if (Math.abs(z) < 92) {
           const dw = Math.abs(x - westCrossRoadX(z));
           const tw = smoothstep(1.7, 0.85, dw + (n2 - 0.5) * 0.2) * onLand;
           if (tw > roadT) {

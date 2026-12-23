@@ -30,6 +30,7 @@ import {
   type FloorZone,
   type InteractiveDoor,
 } from './houses';
+import { buildVillageNpcs, type ActiveNpc } from './npcs';
 
 export interface ExpansionHandle {
   group: THREE.Group;
@@ -42,8 +43,9 @@ export interface ExpansionHandle {
   doors: InteractiveDoor[];
   floorZones: FloorZone[];
   houseMarkers: { id: string; label: string; bn: string; x: number; z: number }[];
+  npcs: ActiveNpc[];
   colliders: Collider[];
-  update: (time: number, dt: number, isNightish: boolean) => void;
+  update: (time: number, dt: number, isNightish: boolean, playerX?: number, playerZ?: number) => void;
   dispose: () => void;
 }
 
@@ -71,7 +73,7 @@ function makeTube(
 }
 
 function buildExpandedTerrainMesh(groundTex: THREE.CanvasTexture): THREE.Mesh {
-  const segs = 128;
+  const segs = 148;
   const size = WORLD_HALF * 2;
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -910,6 +912,10 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
   group.add(builtHouses.group);
   colliders.push(...builtHouses.colliders);
 
+  // 4b. Animated Bangladeshi Villager NPCs (living at homes, bazaar, bridge, pond & crop fields!)
+  const builtNpcs = buildVillageNpcs();
+  group.add(builtNpcs.group);
+
   const isNearHouse = (tx: number, tz: number, pad = 5.6) =>
     HOUSE_SPECS.some((hs) => Math.hypot(tx - hs.x, tz - hs.z) < pad);
 
@@ -1013,8 +1019,10 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
   const boats: ExpansionHandle['boats'] = [];
   const boatCoords: [number, number, number][] = [
     [beelChannelCenterX(-26) - 1.2, -26, 0.2],
+    [beelChannelCenterX(-66) + 1.1, -66, -0.25],
     [beelChannelCenterX(24) + 1.4, 24, -0.35],
     [beelChannelCenterX(54) - 0.5, 54, 0.12],
+    [beelChannelCenterX(88) + 0.8, 88, 0.28],
     [EAST_POND.cx + 1.8, EAST_POND.cz - 0.5, 1.0],
   ];
   boatCoords.forEach(([bx, bz, rot], idx) => {
@@ -1033,6 +1041,10 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
     [-64, 4, 1.18], [-64, -14, 1.08], [66, 22, 1.15], [30, 48, 1.2],
     [-34, 46, 1.18], [-32, -48, 1.15], [32, -46, 1.12], [60, 42, 1.1],
     [54, -46, 1.15],
+    // Outer neighborhood groves
+    [-24, -64, 1.2], [38, -68, 1.18], [-25, 68, 1.2], [36, 66, 1.16],
+    [-84, 24, 1.22], [-86, 10, 1.1], [82, 12, 1.15], [82, -28, 1.2],
+    [102, -4, 1.18], [-104, -6, 1.15], [-52, -78, 1.22], [54, 78, 1.15],
   ];
   for (const [mx, mz, sc] of mangoSpots) {
     if (terrainHeight(mx, mz) < WATER_Y + 0.25) continue;
@@ -1076,25 +1088,29 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
     colliders.push({ type: 'circle', cx: bx, cz: bz, r: 1.0 });
   }
 
-  // 8. Instanced Paddy Rice Tufts & Beel Shoreline Reeds + Pink Water Lilies
-  const grassBladeGeo = new THREE.ConeGeometry(0.11, 0.65, 4);
-  grassBladeGeo.translate(0, 0.32, 0);
-  const grassMat = new THREE.MeshStandardMaterial({ color: 0x5c8f32, roughness: 0.8 });
+  // 8. Instanced Paddy Rice Tufts, Yellow Mustard Flowers & Vegetable Bamboo Trellises (মাচা)
+  const grassBladeGeo = new THREE.ConeGeometry(0.12, 0.72, 4);
+  grassBladeGeo.translate(0, 0.36, 0);
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 });
   const grassPositions: { x: number; y: number; z: number; s: number; col: number }[] = [];
-  for (let i = 0; i < 340; i++) {
-    const gx = (rand() - 0.5) * 164;
-    const gz = (rand() - 0.5) * 164;
+  for (let i = 0; i < 640; i++) {
+    const gx = (rand() - 0.5) * 238;
+    const gz = (rand() - 0.5) * 224;
     if (Math.abs(gx) < CORE_HALF_W + 0.5 && Math.abs(gz) < CORE_HALF_D + 0.5) continue;
     if (isOnAnyRoad(gx, gz) || isNearHouse(gx, gz, 4.8)) continue;
     const h = terrainHeight(gx, gz);
     if (h < WATER_Y + 0.08) continue;
-    const paddy = isInsidePaddyField(gx, gz);
-    if (paddy === 'flooded') continue;
-    if (paddy === 'golden') {
+    const crop = isInsidePaddyField(gx, gz);
+    if (crop === 'flooded') continue;
+    if (crop === 'mustard') {
+      grassPositions.push({ x: gx, y: h, z: gz, s: 1.05 + rand() * 0.45, col: 0xf4cc28 });
+    } else if (crop === 'golden') {
       grassPositions.push({ x: gx, y: h, z: gz, s: 0.9 + rand() * 0.4, col: 0xd4b648 });
-    } else if (paddy === 'green') {
+    } else if (crop === 'green') {
       grassPositions.push({ x: gx, y: h, z: gz, s: 0.8 + rand() * 0.4, col: 0x5ea832 });
-    } else if (rand() < 0.25) {
+    } else if (crop === 'vegetable') {
+      grassPositions.push({ x: gx, y: h, z: gz, s: 0.65 + rand() * 0.3, col: 0x3b8c2a });
+    } else if (rand() < 0.16) {
       grassPositions.push({ x: gx, y: h, z: gz, s: 0.65 + rand() * 0.55, col: 0x4b7d2d });
     }
   }
@@ -1113,6 +1129,31 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
   if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
   grassInst.computeBoundingSphere();
   group.add(grassInst);
+
+  // Bamboo Vegetable Trellises (লাউ/কুমড়ার মাচা) in vegetable plots
+  const machaCoords: [number, number][] = [
+    [52, 42], [60, 48], [92, -14], [102, 8], [-54, 70], [-60, 82],
+  ];
+  const vineMat = new THREE.MeshStandardMaterial({ color: 0x3e7f28, roughness: 0.85 });
+  disposables.push(vineMat);
+  for (const [mx, mz] of machaCoords) {
+    const my = terrainHeight(mx, mz);
+    if (my < WATER_Y + 0.18 || isNearHouse(mx, mz, 5.5)) continue;
+    const mg = new THREE.Group();
+    mg.position.set(mx, my, mz);
+    for (const px of [-2.2, 2.2]) {
+      for (const pz of [-1.4, 1.4]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 1.55, 6), bambooMat);
+        post.position.set(px, 0.72, pz);
+        mg.add(post);
+      }
+    }
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 3.2), vineMat);
+    canopy.position.set(0, 1.52, 0);
+    canopy.castShadow = true;
+    mg.add(canopy);
+    group.add(mg);
+  }
 
   // Water Lilies (শাপলা) along extended North & South beel and East Pond
   const lilyPadGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.03, 9);
@@ -1160,13 +1201,13 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
   // 9. Distant Natural Perimeter Tree Ring (prevents void/box edges)
   const ringTrunkGeo = new THREE.CylinderGeometry(0.42, 0.62, 5.2, 6);
   const ringCrownGeo = new THREE.DodecahedronGeometry(4.4, 1);
-  const ringCount = 96;
+  const ringCount = 120;
   const ringTrunkInst = new THREE.InstancedMesh(ringTrunkGeo, trunkMat, ringCount);
   const ringCrownInst = new THREE.InstancedMesh(ringCrownGeo, mangoLeafMat, ringCount);
   let placed = 0;
   for (let i = 0; i < ringCount * 2 && placed < ringCount; i++) {
     const ang = (i / (ringCount * 1.15)) * Math.PI * 2 + (rand() - 0.5) * 0.1;
-    const rad = 89 + rand() * 22;
+    const rad = 140 + rand() * 28;
     const rx = Math.cos(ang) * rad;
     const rz = Math.sin(ang) * rad;
     const ry = terrainHeight(rx, rz);
@@ -1210,7 +1251,7 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
   });
 
   // Update loop for drifting clouds, rippling water, gently bobbing boats & evening street lamps
-  const update = (time: number, dt: number, isNightish: boolean) => {
+  const update = (time: number, dt: number, isNightish: boolean, playerX = 0, playerZ = 0) => {
     waterTexture.offset.x = (time * 0.018) % 1;
     waterTexture.offset.y = (time * 0.012) % 1;
     waterMesh.position.y = WATER_Y + Math.sin(time * 1.1) * 0.018;
@@ -1250,9 +1291,13 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
 
     const targetInt = isNightish ? 2.1 : 0.7;
     interiorBulbMat.emissiveIntensity += (targetInt - interiorBulbMat.emissiveIntensity) * Math.min(1, dt * 3);
+
+    // Animate villager NPCs (walking, farming, waving when player approaches)
+    builtNpcs.update(time, dt, playerX, playerZ, builtHouses.floorZones);
   };
 
   const dispose = () => {
+    builtNpcs.dispose();
     for (const d of disposables) d.dispose();
   };
 
@@ -1267,6 +1312,7 @@ export function createVillageExpansion(maxAnisotropy: number): ExpansionHandle {
     doors: builtHouses.doors,
     floorZones: builtHouses.floorZones,
     houseMarkers: builtHouses.markers,
+    npcs: builtNpcs.npcs,
     colliders,
     update,
     dispose,

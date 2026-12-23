@@ -30,6 +30,7 @@ const INITIAL_HUD: HudSnapshot = {
   isSwimming: false,
   nearBike: false,
   targetDoor: null,
+  nearNpc: null,
   bikeCameraMode: 'first',
   lookSensitivity: 1.2,
   speedKmh: 0,
@@ -43,7 +44,7 @@ const INITIAL_HUD: HudSnapshot = {
   bikeX: -1.6,
   bikeZ: 1.1,
   visitedCount: 1,
-  totalLandmarks: 10,
+  totalLandmarks: 15,
   distanceKm: 0,
 };
 
@@ -341,6 +342,23 @@ export default function App() {
                   {hud.targetDoor.isOpen ? 'দরজা বন্ধ করুন' : 'দরজা খুলুন'}
                 </span>
               </button>
+            </div>
+          )}
+
+          {/* Friendly Bengali Villager Greeting (shows subtly when near an NPC) */}
+          {hud.nearNpc && !hud.targetDoor && (
+            <div
+              className="pointer-events-none fixed bottom-20 left-1/2 z-20 -translate-x-1/2 rounded-xl border border-amber-200/45 px-4 py-2 text-center text-white shadow-lg"
+              style={{ backgroundColor: 'rgba(18, 30, 22, 0.78)' }}
+            >
+              <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-amber-200">
+                <span className="font-bengali">{hud.nearNpc.nameBn}</span>
+                <span aria-hidden="true" className="text-white/40">·</span>
+                <span className="font-bengali font-normal text-white/80">{hud.nearNpc.roleBn}</span>
+              </div>
+              <p className="font-bengali mt-0.5 text-sm leading-snug text-white">
+                "{hud.nearNpc.greetingBn}"
+              </p>
             </div>
           )}
 

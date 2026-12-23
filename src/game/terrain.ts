@@ -7,8 +7,8 @@ export const CORE_MAP_D = 42.0;
 export const CORE_HALF_W = CORE_MAP_W * 0.5; // 24
 export const CORE_HALF_D = CORE_MAP_D * 0.5; // 21
 
-export const WORLD_HALF = 128.0;
-export const PLAYABLE_LIMIT = 86.0;
+export const WORLD_HALF = 184.0;
+export const PLAYABLE_LIMIT = 136.0;
 export const WATER_Y = -0.52;
 
 // Main concrete bridge (inside GLB)
@@ -151,8 +151,8 @@ export function terrainHeight(x: number, z: number): number {
 
     // Subtle soft horizon rise beyond playable limit so landscape feels endless
     const edgeR = Math.hypot(x, z);
-    const rim = smoothstep(92, 126, edgeR);
-    h += rim * (1.8 + 0.7 * Math.sin(x * 0.06) * Math.cos(z * 0.05)) * dryMask;
+    const rim = smoothstep(140, 182, edgeR);
+    h += rim * (2.2 + 0.8 * Math.sin(x * 0.05) * Math.cos(z * 0.04)) * dryMask;
   }
 
   return h;
@@ -245,50 +245,85 @@ export function isDeepWater(x: number, z: number): boolean {
   return terrainHeight(x, z) < WATER_Y - 0.14;
 }
 
-export function isInsidePaddyField(x: number, z: number): 'green' | 'golden' | 'flooded' | null {
+export type CropFieldType = 'green' | 'golden' | 'flooded' | 'mustard' | 'vegetable';
+
+export function isInsidePaddyField(x: number, z: number): CropFieldType | null {
   // Keep clear of core GLB village
   if (Math.abs(x) < 25.5 && Math.abs(z) < 22.5) return null;
   // Keep clear of main/loop roads
   if (Math.abs(z - roadCenterZ(x)) < 3.0) return null;
   if (Math.abs(z - NORTH_BRIDGE.cz) < 3.0 && Math.abs(x) < 42) return null;
   if (Math.abs(z - SOUTH_BRIDGE.cz) < 3.0 && Math.abs(x) < 42) return null;
-  if (Math.abs(x - westCrossRoadX(z)) < 3.0 && Math.abs(z) < 42) return null;
-  if (Math.abs(x - eastCrossRoadX(z)) < 3.0 && Math.abs(z) < 42) return null;
+  if (Math.abs(x - westCrossRoadX(z)) < 3.0 && Math.abs(z) < 92) return null;
+  if (Math.abs(x - eastCrossRoadX(z)) < 3.0 && Math.abs(z) < 92) return null;
 
-  // Define authentic paddy plot regions
-  // SW paddy fields
-  if (x >= -78 && x <= -42 && z >= 12 && z <= 62) {
-    const col = Math.floor((x + 78) / 12);
+  // Keep clear of house footprints & immediate courtyards
+  if (Math.hypot(x - 47.5, z + 16.5) < 9 || Math.hypot(x - 56.2, z + 10.5) < 9) return null;
+  if (Math.hypot(x + 56.0, z + 18.5) < 8 || Math.hypot(x - 28.5, z - 24.0) < 8) return null;
+  if (Math.hypot(x - 34.0, z + 29.0) < 8 || Math.hypot(x + 28.0, z + 21.0) < 8) return null;
+  if (Math.hypot(x + 27.5, z - 16.5) < 8 || Math.hypot(x + 76.0, z - 20.0) < 10) return null;
+  if (Math.hypot(x - 74.0, z - 16.0) < 9 || Math.hypot(x - 74.0, z + 24.0) < 9) return null;
+  if (Math.hypot(x + 18.0, z + 56.0) < 9 || Math.hypot(x - 32.0, z + 60.0) < 9) return null;
+  if (Math.hypot(x + 18.0, z - 60.0) < 9 || Math.hypot(x - 30.0, z - 58.0) < 9) return null;
+  // Keep clear of East Pond
+  if (Math.hypot((x - EAST_POND.cx) / (EAST_POND.rx + 2.5), (z - EAST_POND.cz) / (EAST_POND.rz + 2.5)) < 1) return null;
+
+  // SW paddy & mustard fields (expanded west to -118, south to +96)
+  if (x >= -118 && x <= -42 && z >= 12 && z <= 96) {
+    const col = Math.floor((x + 118) / 12);
     const row = Math.floor((z - 12) / 12);
+    if (x < -82 && z < 48) return (col + row) % 2 === 0 ? 'mustard' : 'golden';
+    if (x > -66 && z > 60) return (col + row) % 2 === 0 ? 'vegetable' : 'green';
     const mod = (col + row * 2) % 3;
     return mod === 0 ? 'green' : mod === 1 ? 'golden' : 'flooded';
   }
-  // NW paddy fields
-  if (x >= -76 && x <= -42 && z >= -62 && z <= -14) {
-    const col = Math.floor((x + 76) / 12);
-    const row = Math.floor((z + 62) / 12);
+  // NW paddy & mustard fields (expanded west to -118, north to -96)
+  if (x >= -118 && x <= -42 && z >= -96 && z <= -14) {
+    const col = Math.floor((x + 118) / 12);
+    const row = Math.floor((z + 96) / 12);
+    if (z < -56) return (col + row) % 2 === 0 ? 'mustard' : 'green';
+    if (x < -80) return (col + row) % 2 === 0 ? 'golden' : 'mustard';
     const mod = (col * 2 + row) % 3;
     return mod === 0 ? 'golden' : mod === 1 ? 'green' : 'flooded';
   }
-  // SE paddy fields (south of pond)
-  if (x >= 40 && x <= 78 && z >= 30 && z <= 68) {
+  // SE paddy & vegetable fields (expanded east to +118, south to +98)
+  if (x >= 40 && x <= 118 && z >= 30 && z <= 98) {
     const col = Math.floor((x - 40) / 12);
     const row = Math.floor((z - 30) / 12);
+    if (x > 78 && z > 58) return (col + row) % 2 === 0 ? 'mustard' : 'golden';
+    if (x < 68 && z < 56) return (col + row) % 2 === 0 ? 'vegetable' : 'green';
     return (col + row) % 2 === 0 ? 'green' : 'golden';
   }
-  // NE paddy fields
-  if (x >= 40 && x <= 78 && z >= -68 && z <= -32) {
+  // NE paddy & mustard fields (expanded east to +118, north to -96)
+  if (x >= 40 && x <= 118 && z >= -96 && z <= -32) {
     const col = Math.floor((x - 40) / 12);
-    const row = Math.floor((z + 68) / 12);
+    const row = Math.floor((z + 96) / 12);
+    if (x > 78) return (col + row) % 2 === 0 ? 'mustard' : 'green';
     return (col + row) % 3 === 0 ? 'flooded' : 'green';
   }
-  // South-central west of beel
-  if (x >= -30 && x <= -6 && z >= 44 && z <= 74) {
-    return (Math.floor((x + 30) / 12) + Math.floor((z - 44) / 12)) % 2 === 0 ? 'golden' : 'green';
+  // Far East vegetable & paddy strip beyond East Pond
+  if (x >= 84 && x <= 122 && z >= -26 && z <= 28) {
+    const col = Math.floor((x - 84) / 12);
+    const row = Math.floor((z + 26) / 12);
+    return (col + row) % 2 === 0 ? 'vegetable' : 'golden';
   }
-  // North-central west of beel
-  if (x >= -30 && x <= -6 && z >= -74 && z <= -44) {
-    return (Math.floor((x + 30) / 12) + Math.floor((z + 74) / 12)) % 2 === 0 ? 'green' : 'flooded';
+  // South-central west of beel (expanded south to +112)
+  if (x >= -34 && x <= -4 && z >= 44 && z <= 112) {
+    const col = Math.floor((x + 34) / 12);
+    const row = Math.floor((z - 44) / 12);
+    if (z > 78) return (col + row) % 2 === 0 ? 'mustard' : 'golden';
+    return (col + row) % 2 === 0 ? 'golden' : 'green';
+  }
+  // North-central west of beel (expanded north to -112)
+  if (x >= -34 && x <= -4 && z >= -112 && z <= -44) {
+    const col = Math.floor((x + 34) / 12);
+    const row = Math.floor((z + 112) / 12);
+    if (z < -78) return (col + row) % 2 === 0 ? 'mustard' : 'green';
+    return (col + row) % 2 === 0 ? 'green' : 'flooded';
+  }
+  // South-central east of beel
+  if (x >= 36 && x <= 68 && z >= 72 && z <= 112) {
+    return (Math.floor((x - 36) / 12) + Math.floor((z - 72) / 12)) % 2 === 0 ? 'golden' : 'mustard';
   }
   return null;
 }
@@ -300,8 +335,8 @@ export function isOnAnyRoad(x: number, z: number): boolean {
   if (out) {
     if (Math.abs(z - NORTH_BRIDGE.cz) < 1.8 && x > -39 && x < 37) return true;
     if (Math.abs(z - SOUTH_BRIDGE.cz) < 1.8 && x > -39 && x < 37) return true;
-    if (Math.abs(x - westCrossRoadX(z)) < 1.8 && Math.abs(z) < 40) return true;
-    if (Math.abs(x - eastCrossRoadX(z)) < 1.8 && Math.abs(z) < 40) return true;
+    if (Math.abs(x - westCrossRoadX(z)) < 1.8 && Math.abs(z) < 92) return true;
+    if (Math.abs(x - eastCrossRoadX(z)) < 1.8 && Math.abs(z) < 92) return true;
   }
   return false;
 }
@@ -474,6 +509,11 @@ export const LANDMARKS: Landmark[] = [
   { id: 'north_bridge', label: 'North Bridge', bn: 'উত্তর সাঁকো', x: 11.3, z: -36.0, radius: 8 },
   { id: 'south_bridge', label: 'South Culvert', bn: 'দক্ষিণ সেতু', x: 9.4, z: 38.0, radius: 8 },
   { id: 'paddy_sw', label: 'Golden Paddy', bn: 'ধান ক্ষেত', x: -58.0, z: 32.0, radius: 18 },
+  { id: 'north_para', label: 'North Para', bn: 'উত্তর পাড়া', x: -18.0, z: -56.0, radius: 16 },
+  { id: 'south_para', label: 'South Para', bn: 'দক্ষিণ পাড়া', x: -18.0, z: 60.0, radius: 16 },
+  { id: 'west_farm', label: 'West Farmstead', bn: 'পশ্চিম খামারবাড়ি', x: -76.0, z: 20.0, radius: 14 },
+  { id: 'mustard_west', label: 'Mustard Fields', bn: 'সরিষা ক্ষেত', x: -96.0, z: -68.0, radius: 20 },
+  { id: 'east_new_para', label: 'East New Para', bn: 'পূর্ব নতুন পাড়া', x: 74.0, z: 16.0, radius: 16 },
 ];
 
 export function getZoneInfo(x: number, z: number): { label: string; bn: string; id: string } {
@@ -486,7 +526,14 @@ export function getZoneInfo(x: number, z: number): { label: string; bn: string; 
   if (Math.abs(x - cx) < beelHalfWidth(z) + 4) {
     return { id: 'beel_bank', label: 'Beel Bank', bn: 'বিলের পাড়' };
   }
-  if (isInsidePaddyField(x, z)) {
+  const crop = isInsidePaddyField(x, z);
+  if (crop === 'mustard') {
+    return { id: 'mustard', label: 'Mustard Field', bn: 'সরিষা ক্ষেত' };
+  }
+  if (crop === 'vegetable') {
+    return { id: 'vegetable', label: 'Vegetable Garden', bn: 'সবজি ক্ষেত' };
+  }
+  if (crop) {
     return { id: 'paddy', label: 'Paddy Fields', bn: 'ধান ক্ষেত' };
   }
   if (x < -28) return { id: 'west_fields', label: 'West Lane', bn: 'পশ্চিম পাড়া' };
