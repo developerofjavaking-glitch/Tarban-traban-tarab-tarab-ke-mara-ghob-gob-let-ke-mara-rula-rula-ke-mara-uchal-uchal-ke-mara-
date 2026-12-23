@@ -1,0 +1,1 @@
+দুইটা zip ভালো করে anylize করো bangladeshi_village_map.glb আর zip এর ভিতরে থাকা glb ফাইলটা দেখো আর skill ফাইল অনুয়ায়ী map কে আরোও বড় করো আর একটা গেম বানাও যেখানে joystick দিয়ে map explore করা যাবে। 1st person mobile game হবে আরেকটা cicle এর মডেল ও বানাবে যেন সাইকেল চড়া য়ায়।
