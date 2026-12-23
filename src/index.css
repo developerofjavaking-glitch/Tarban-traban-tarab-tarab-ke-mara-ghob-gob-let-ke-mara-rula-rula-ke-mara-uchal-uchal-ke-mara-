@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: 'DM Sans', 'Hind Siliguri', system-ui, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    overscroll-behavior: none;
+  }
+}
+
+.font-display {
+  font-family: 'Fraunces', 'Hind Siliguri', Georgia, serif;
+}
+
+.font-bengali {
+  font-family: 'Hind Siliguri', 'DM Sans', sans-serif;
+}
+
+.touch-game {
+  touch-action: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-safe-only {
+    animation: none !important;
+    transition: none !important;
+  }
+}

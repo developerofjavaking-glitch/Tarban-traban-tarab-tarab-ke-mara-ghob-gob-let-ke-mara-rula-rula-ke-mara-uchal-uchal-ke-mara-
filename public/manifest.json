@@ -1,0 +1,10 @@
+{
+  "name": "Gramer Poth 3D",
+  "short_name": "Gramer Poth",
+  "description": "First-person 3D Bangladeshi village exploration game in landscape mode with virtual joystick and rideable bicycle.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#8abae0",
+  "theme_color": "#186047"
+}
